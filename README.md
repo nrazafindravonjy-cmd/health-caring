@@ -1,6 +1,6 @@
 # Health Caring
 
-Application Android, en français, pour suivre un rythme de vie inspiré du protocole public de un protocole public : sommeil, repas, sport, lumière et soins. Elle fonctionne hors ligne, sans compte ni serveur.
+Application Android, en français, pour suivre un rythme de vie inspiré d’un protocole de longévité public : sommeil, repas, sport, lumière et soins. Elle fonctionne hors ligne, sans compte ni serveur.
 
 ## Commandes
 
@@ -27,9 +27,8 @@ Ce build local est signé avec la clé de débogage publique du modèle Expo. Il
 - `src/store.tsx` : état et stockage local ; `src/reminders.ts` : notifications locales
 - `src/Today.tsx` et `src/Sky.tsx` : journée guidée ; `src/screens.tsx` : progrès et réglages ; `src/ui.tsx`, `App.tsx` : composants et navigation
 
-## Sources
+## Contenu
 
-- [Protocole](https://example.com/)
-- [Guide d’exercice du protocole, 14 octobre 2026](https://example.com/)
+Les horaires, quantités et séances viennent d’un protocole de longévité public et de son guide d’exercice (14 octobre 2026). Les calories du Super Veggie et les protéines des deux recettes sont des estimations.
 
-Le protocole indique un réveil vers 4 h 30 dans une section et vers 5 h dans une autre. L’application retient 5 h, heure cohérente avec le reste de sa journée type. Elle exclut les médicaments sur ordonnance, n’est pas affiliée à un protocole public et ne remplace pas un avis médical.
+Le protocole indique un réveil vers 4 h 30 dans une section et vers 5 h dans une autre. L’application retient 5 h, heure cohérente avec le reste de sa journée type. Elle exclut les médicaments sur ordonnance, n’est pas affiliée à l’auteur du protocole et ne remplace pas un avis médical.
