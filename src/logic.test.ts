@@ -117,3 +117,29 @@ test('tous les horaires permis : ordre, bon jour et étape du moment', () => {
         if (len >= 180) assert.equal(L.logicalToday(new Date(2026, 5, 10, 0, s.wake + L.mod(s.bed - s.wake) + 60), s), '2026-06-10', label);
       }
 });
+
+const P: L.Profile = { goal: 'longevity', body: { sex: 'm', age: 40, height: 180, weight: 80 }, health: [], sleepQuality: 2, activity: 0 };
+test('profil : besoins estimés', () => {
+  // 10×80 + 6,25×180 − 5×40 + 5 = 1730 ; × 1,4 = 2422
+  assert.deepEqual([L.advise(P).kcal, L.advise(P).protein], [2400, 80]);
+  assert.equal(L.advise({ ...P, body: undefined }).kcal, undefined);
+  assert.equal(L.advise({ ...P, health: ['kidney'], activity: 3 }).protein, 65);
+});
+test('profil : jamais de déficit ni de calories en situation à risque', () => {
+  const heavy = { ...P, goal: 'weight' as const, body: { ...P.body!, weight: 100 } };
+  assert.equal(L.advise(heavy).deficit, true);
+  assert.equal(L.advise({ ...heavy, body: { ...heavy.body, weight: 70 } }).deficit, false);
+  assert.equal(L.advise({ ...heavy, health: null }).deficit, false);
+  for (const f of ['pregnant', 'diabetes', 'heart', 'kidney', 'eating'] as const) {
+    assert.equal(L.advise({ ...heavy, health: [f] }).deficit, false, f);
+    assert.equal(L.needsDoctor({ ...heavy, health: [f] }), true, f);
+  }
+  for (const p of [{ ...heavy, health: ['eating' as const] }, { ...heavy, health: ['pregnant' as const] }, { ...heavy, body: { ...heavy.body, age: 16 } }]) assert.equal(L.advise(p).kcal, undefined);
+});
+test('profil : sauvegarde relue, abîmée refusée, ancienne acceptée', () => {
+  const json = (profile: unknown) => JSON.stringify({ v: 1, settings: {}, days: {}, profile });
+  assert.deepEqual(L.parseData(json(P)).profile, P);
+  assert.equal(L.parseData(json(null)).profile, null);
+  assert.equal('profile' in L.parseData(json(undefined)), false);
+  for (const bad of [{}, { ...P, goal: 'x' }, { ...P, health: ['x'] }, { ...P, activity: 9 }, { ...P, body: { ...P.body, age: 5 } }]) assert.throws(() => L.parseData(json(bad)));
+});

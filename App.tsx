@@ -1,10 +1,13 @@
 import { Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold, useFonts } from '@expo-google-fonts/nunito';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { Component, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import { Intro, INTRO_BG } from './src/Intro';
 import { momentOf } from './src/logic';
+import { Onboarding } from './src/Onboarding';
 import { syncReminders } from './src/reminders';
 import { Problem } from './src/Problem';
 import { MeScreen, Progress, type SectionId } from './src/screens';
@@ -13,15 +16,17 @@ import { StoreProvider, useStore } from './src/store';
 import { Today } from './src/Today';
 import { C, F, tap } from './src/ui';
 
+void SplashScreen.preventAutoHideAsync().catch(() => {}); // l’animation prend le relais
+
 const TABS = [
   { id: 'today', label: 'Ma journée', icon: 'M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5' },
   { id: 'progress', label: 'Mes progrès', icon: 'M12 20S4 15 4 9a4.2 4.2 0 0 1 8-2 4.2 4.2 0 0 1 8 2c0 6-8 11-8 11z' },
   { id: 'me', label: 'Réglages', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5' },
 ] as const;
 
-function Shell() {
+function Shell({ intro }: { intro: boolean }) {
   const inset = useSafeAreaInsets();
-  const { data, now, date, today } = useStore();
+  const { data, now, date, today, asking } = useStore();
   const s = data.settings;
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('today');
   const [section, setSection] = useState<SectionId>('sleep');
@@ -48,16 +53,23 @@ function Shell() {
     scroll.current?.scrollTo({ y: 0, animated: false });
     setPast(false);
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tab === 'today') return false;
+      if (asking || tab === 'today') return false;
       setTab('today');
       return true;
     });
     return () => sub.remove();
-  }, [tab]);
+  }, [tab, asking]);
 
+  if (asking)
+    return (
+      <>
+        <StatusBar style="dark" />
+        <Onboarding />
+      </>
+    );
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>
-      <StatusBar style={tab === 'today' && moment === 'soir' && !past ? 'light' : 'dark'} />
+      <StatusBar style={tab === 'today' && moment === 'soir' && !past && !intro ? 'light' : 'dark'} />
       <ScrollView
         ref={scroll}
         scrollEventThrottle={32}
@@ -116,18 +128,23 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   }
 }
 
-const Blank = <View style={{ flex: 1, backgroundColor: C.bg }} />;
+const Blank = <View style={{ flex: 1, backgroundColor: INTRO_BG }} />;
 
 export default function App() {
   const [loaded, error] = useFonts({ Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
+  const [intro, setIntro] = useState(true);
   return (
     <SafeAreaProvider style={{ backgroundColor: C.bg }}>
+      <StatusBar style="dark" />
       {loaded || error ? (
+        <>
         <Boundary>
           <StoreProvider fallback={Blank}>
-            <Shell />
+            <Shell intro={intro} />
           </StoreProvider>
         </Boundary>
+        {intro && <Intro onDone={() => setIntro(false)} />}
+        </>
       ) : (
         Blank
       )}

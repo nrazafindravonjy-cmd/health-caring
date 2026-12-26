@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Linking, Pressable, Share, Text, View } from 'react-native';
 import { KINDS, PLAN, RECIPES } from './content';
 import {
-  STEP_DEFS, duration, hhmm, hm, parseData, parseKey, sleepStats, steps, validNight, weekTotals,
+  STEP_DEFS, duration, hhmm, hm, parseData, parseKey, sleepStats, steps, hideCalories, needsDoctor, validNight, weekTotals,
   type Meal, type WorkoutKind,
 } from './logic';
 import { askExact, askPermission, hasPermission, isExact, syncReminders } from './reminders';
@@ -70,20 +70,21 @@ export function FoodScreen() {
   const [protein, setProtein] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const add = (m: Omit<Meal, 'id'>) => patchDay((d) => ({ meals: [...(d.meals ?? []), { ...m, id: newId() }] }));
-  const k = toNum(kcal);
+  const k = hideCalories(data.profile) ? 0 : toNum(kcal);
   const p = protein.trim() ? toNum(protein) : 0;
+  const noKcal = hideCalories(data.profile);
   const eatEnd = steps(s).find((x) => x.id === 'lastmeal')!.at;
   return (
     <>
       <View style={{ gap: 20 }}>
-        <Bar label="Énergie" value={sum('kcal')} goal={s.kcalGoal} unit="kcal" color={C.food} />
+        {!noKcal && <Bar label="Énergie" value={sum('kcal')} goal={s.kcalGoal} unit="kcal" color={C.food} />}
         <Bar label="Protéines" value={sum('protein')} goal={s.proteinGoal} unit="g" color={C.food} />
         <P>{`Votre fenêtre de repas va de ${hhmm(s.wake + 35)} à ${hhmm(eatEnd)}.`}</P>
       </View>
       {meals.length > 0 && (
         <View style={{ marginTop: 12 }}>
           {meals.map((m) => (
-            <Entry key={m.id} title={m.name} value={`${Math.round(m.kcal)} kcal, ${Math.round(m.protein)} g`} onRemove={() => patchDay((d) => ({ meals: d.meals?.filter((x) => x.id !== m.id) }))} />
+            <Entry key={m.id} title={m.name} value={noKcal ? `${Math.round(m.protein)} g` : `${Math.round(m.kcal)} kcal, ${Math.round(m.protein)} g`} onRemove={() => patchDay((d) => ({ meals: d.meals?.filter((x) => x.id !== m.id) }))} />
           ))}
         </View>
       )}
@@ -92,7 +93,7 @@ export function FoodScreen() {
           <View key={r.name} style={{ backgroundColor: C.panel, borderRadius: 24, padding: 18, gap: 10 }}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: open === r.name }} onPress={() => setOpen(open === r.name ? null : r.name)} style={{ minHeight: 48, justifyContent: 'center' }}>
               <Text style={[st.label, { fontFamily: F.b }]}>{r.name}</Text>
-              <P style={{ fontSize: 14 }}>{`${r.kcal} kcal, ${r.protein} g de protéines. ${r.note}.`}</P>
+              <P style={{ fontSize: 14 }}>{noKcal ? `${r.protein} g de protéines.` : `${r.kcal} kcal, ${r.protein} g de protéines. ${r.note}.`}</P>
               <P style={{ fontSize: 14, color: C.food }}>{open === r.name ? 'Masquer les ingrédients' : 'Voir les ingrédients'}</P>
             </Pressable>
             {open === r.name && (
@@ -110,7 +111,7 @@ export function FoodScreen() {
           <Input label="Nom" max={60} value={name} onChange={setName} />
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Input label="Énergie (kcal)" value={kcal} onChange={setKcal} numeric />
+          {!noKcal && <Input label="Énergie (kcal)" value={kcal} onChange={setKcal} numeric />}
           <Input label="Protéines (g)" value={protein} onChange={setProtein} numeric />
         </View>
         <Button
@@ -211,7 +212,7 @@ export function WeightScreen() {
 }
 
 export function MeScreen() {
-  const { data, patchSettings, replace } = useStore();
+  const { data, patchSettings, replace, askProfile } = useStore();
   const s = data.settings;
   const [paste, setPaste] = useState('');
   const [msg, setMsg] = useState('');
@@ -236,6 +237,11 @@ export function MeScreen() {
   return (
     <>
       <H1>Réglages</H1>
+      <Section title="Mon profil">
+        <P>{data.profile ? 'Vos horaires et vos objectifs partent de vos réponses.' : 'Répondez à six questions pour adapter l’application à votre situation.'}</P>
+        <Button quiet label={data.profile ? 'Modifier mes réponses' : 'Répondre aux questions'} onPress={askProfile} />
+        {needsDoctor(data.profile) && <P style={{ color: C.move }}>Selon vos réponses, demandez un avis médical avant le jeûne strict, le sauna ou le sport intense.</P>}
+      </Section>
       <Section title="Mon rythme">
         <TimeStepper label="Coucher" value={s.bed} step={15} onChange={(bed) => night({ bed })} />
         <TimeStepper label="Réveil" value={s.wake} step={15} onChange={(wake) => night({ wake })} />
@@ -283,12 +289,12 @@ export function MeScreen() {
         ))}
       </Section>
       <Section title="Objectifs quotidiens">
-        <Stepper label="Énergie (kcal)" text={`${s.kcalGoal}`} color={C.food} onStep={(d) => patchSettings({ kcalGoal: Math.max(1200, Math.min(5000, s.kcalGoal + d * 50)) })} />
+        {!hideCalories(data.profile) && <Stepper label="Énergie (kcal)" text={`${s.kcalGoal}`} color={C.food} onStep={(d) => patchSettings({ kcalGoal: Math.max(1200, Math.min(5000, s.kcalGoal + d * 50)) })} />}
         <Stepper label="Protéines (g)" text={`${s.proteinGoal}`} color={C.food} onStep={(d) => patchSettings({ proteinGoal: Math.max(30, Math.min(300, s.proteinGoal + d * 5)) })} />
-        <P>2 250 kcal et 130 g sont les valeurs du protocole d’origine. Adaptez-les à votre corps et à votre activité.</P>
+        <P>{hideCalories(data.profile) ? 'Adaptez cet objectif avec un professionnel de santé.' : 'Ce sont des estimations. Adaptez-les à votre corps et à votre activité.'}</P>
       </Section>
       <Section title="Sauvegarde">
-        <P>Vos données restent sur ce téléphone. Exportez-les avant d’en changer.</P>
+        <P>Toutes vos données restent sur ce téléphone. Exportez-les avant d’en changer ou de désinstaller l’application, car il n’existe aucune autre copie.</P>
         <Button quiet label="Exporter mes données" onPress={() => void Share.share({ message: JSON.stringify(data) }).catch(() => setMsg('Le partage a échoué. Réessayez.'))} />
         <View style={{ flexDirection: 'row' }}>
           <Input label="Coller une sauvegarde" value={paste} onChange={(x) => {

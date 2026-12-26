@@ -2,9 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { Problem } from './Problem';
-import { DEFAULTS, logicalToday, parseData, type Data, type Day, type Settings } from './logic';
+import { DEFAULTS, advise, logicalToday, needsDoctor, parseData, type Data, type Day, type Profile, type Settings } from './logic';
 
 const KEY = 'health-caring'; // ancien nom, conservé pour garder les données existantes
+
+const SAVE_FAILED = 'L’enregistrement a échoué. Libérez de l’espace sur le téléphone, puis refaites votre dernière action.';
 
 type Store = {
   data: Data;
@@ -15,6 +17,10 @@ type Store = {
   patchDay: (f: (d: Day) => Partial<Day>, on?: string) => void;
   patchSettings: (p: Partial<Settings>) => void;
   replace: (d: Data) => void;
+  asking: boolean; // questionnaire affiché
+  askProfile: () => void;
+  closeProfile: () => void;
+  finishProfile: (p: Profile, night: Pick<Settings, 'bed' | 'wake'>) => void;
   notice: string; // problème de stockage à signaler
   naps: Record<string, number>; // étape -> heure de retour (ms)
   snoozed: string[];
@@ -28,6 +34,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const [data, setData] = useState<Data | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [picked, setPicked] = useState<{ date: string; on: string } | null>(null);
+  const [redo, setRedo] = useState(false);
   const [notice, setNotice] = useState('');
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -86,9 +93,9 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
           await AsyncStorage.setItem(KEY, JSON.stringify(d));
           done = d;
         }
-        setNotice('');
+        setNotice((n) => (n === SAVE_FAILED ? '' : n));
       } catch {
-        setNotice('L’enregistrement a échoué. Libérez de l’espace sur le téléphone, puis refaites votre dernière action.');
+        setNotice(SAVE_FAILED);
       } finally {
         writing.current = false;
       }
@@ -117,6 +124,24 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
         patchSettings: (p) => setData((d) => ({ ...d!, settings: { ...d!.settings, ...p } })),
         replace: (d) => setData((old) => ({ ...d, settings: { ...d.settings, reminders: old!.settings.reminders } })),
         notice,
+        asking: redo || data.profile === undefined,
+        askProfile: () => setRedo(true),
+        closeProfile: () => {
+          setRedo(false);
+          setData((d) => ({ ...d!, profile: d!.profile ?? null }));
+        },
+        finishProfile: (p, night) => {
+          setRedo(false);
+          setPicked(null);
+          setData((d) => {
+            const a = advise(p);
+            const settings = { ...d!.settings, ...night, kcalGoal: a.kcal ?? d!.settings.kcalGoal, proteinGoal: a.protein ?? d!.settings.proteinGoal };
+            if (needsDoctor(p)) settings.strictFasting = false;
+            const key = logicalToday(now, settings);
+            const days = p.body ? { ...d!.days, [key]: { ...d!.days[key], weight: p.body.weight } } : d!.days;
+            return { ...d!, settings, days, profile: p };
+          });
+        },
         naps,
         snoozed: Object.keys(naps).filter((id) => naps[id] > now.getTime()),
         snooze: (id) => {

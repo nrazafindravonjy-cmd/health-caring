@@ -24,7 +24,18 @@ export type Day = {
   workouts?: Workout[];
   weight?: number;
 };
-export type Data = { v: 1; settings: Settings; days: Record<string, Day> };
+export type Goal = 'sleep' | 'energy' | 'fitness' | 'weight' | 'longevity';
+export type HealthFlag = 'pregnant' | 'diabetes' | 'heart' | 'kidney' | 'eating';
+export type Body = { sex: 'f' | 'm' | 'x'; age: number; height: number; weight: number };
+export type Profile = {
+  goal: Goal;
+  body?: Body;
+  health: HealthFlag[] | null; // null : préfère ne pas répondre
+  sleepQuality: number; // 0 mal, 1 moyen, 2 bien
+  activity: number; // 0 presque jamais … 3 cinq fois ou plus
+};
+/** profile : absent = jamais demandé, null = questionnaire passé. */
+export type Data = { v: 1; settings: Settings; days: Record<string, Day>; profile?: Profile | null };
 
 export const DEFAULTS: Data = {
   v: 1,
@@ -184,6 +195,58 @@ export function sleepStats(days: Data['days'], key: string, target: number) {
   };
 }
 
+const between = (x: number | null, a: number, b: number) => x !== null && Number.isFinite(x) && x >= a && x <= b;
+export const inRange = (b: { age: number | null; height: number | null; weight: number | null }) =>
+  between(b.age, 13, 110) && between(b.height, 120, 230) && between(b.weight, 30, 300);
+
+const minor = (p: Profile) => !!p.body && p.body.age < 18;
+/** Un objectif de calories serait inadapté, voire nocif. */
+export const hideCalories = (p?: Profile | null) => !!p && (minor(p) || !!p.health?.some((x) => x === 'eating' || x === 'pregnant'));
+export const needsDoctor = (p?: Profile | null) => !!p && (minor(p) || !!p.health?.length);
+
+/**
+ * Point de départ. Énergie : Mifflin-St Jeor × niveau d’activité (1,4 à 1,75).
+ * Protéines : 1 à 1,6 g/kg selon le sport (0,83 au minimum selon l’EFSA, 1,4 à 2 pour les sportifs selon l’ISSN), 0,8 en cas de maladie rénale.
+ */
+export function advise(p: Profile) {
+  const b = p.body;
+  const hidden = hideCalories(p);
+  const bmi = b ? b.weight / (b.height / 100) ** 2 : 0;
+  // Déficit réservé aux adultes en surpoids, sans situation de santé déclarée ni réponse manquante.
+  const deficit = !!b && p.goal === 'weight' && p.health?.length === 0 && !minor(p) && b.age < 70 && bmi >= 25;
+  let kcal: number | undefined;
+  let protein: number | undefined;
+  if (b && !hidden) {
+    const rest = 10 * b.weight + 6.25 * b.height - 5 * b.age + { m: 5, f: -161, x: -78 }[b.sex];
+    const need = rest * [1.4, 1.5, 1.6, 1.75][p.activity] * (deficit ? 0.9 : 1);
+    kcal = Math.min(5000, Math.max(1200, Math.round(need / 50) * 50));
+    // Au-delà d’un IMC de 25, le poids correspondant à 25 évite de surestimer.
+    const ref = Math.min(b.weight, 25 * (b.height / 100) ** 2);
+    protein = Math.min(300, Math.max(30, Math.round((ref * (p.health?.includes('kidney') ? 0.8 : [1, 1.2, 1.4, 1.6][p.activity])) / 5) * 5));
+  }
+  const priority =
+    p.sleepQuality === 0 || p.goal === 'sleep'
+      ? 'Commencez par le sommeil : gardez la même heure de coucher chaque soir et éteignez les écrans une heure avant.'
+      : p.activity === 0
+        ? 'Commencez par bouger : 10 minutes de marche après un repas suffisent les premiers jours.'
+        : p.goal === 'energy'
+          ? 'Commencez par la lumière : sortez dans la demi-heure qui suit votre réveil.'
+          : p.goal === 'fitness'
+            ? 'Commencez par la force : visez deux à trois séances par semaine, puis ajoutez de l’endurance.'
+            : p.goal === 'weight' && !hidden
+              ? 'Commencez par le dîner : terminez-le au moins 4 h avant le coucher et notez vos repas.'
+              : 'Commencez par la régularité : mêmes heures de coucher, de réveil et de repas chaque jour.';
+  return { kcal, protein, deficit, hideCalories: hidden, priority };
+}
+
+const isProfile = (p: unknown): p is Profile =>
+  isObj(p) &&
+  ['sleep', 'energy', 'fitness', 'weight', 'longevity'].includes(p.goal) &&
+  (p.health === null || (Array.isArray(p.health) && p.health.every((x: unknown) => ['pregnant', 'diabetes', 'heart', 'kidney', 'eating'].includes(x as string)))) &&
+  [0, 1, 2].includes(p.sleepQuality) &&
+  [0, 1, 2, 3].includes(p.activity) &&
+  (p.body === undefined || (isObj(p.body) && ['f', 'm', 'x'].includes(p.body.sex) && inRange(p.body as Body)));
+
 const isObj = (x: unknown): x is Record<string, any> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isTime = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < DAY;
@@ -207,5 +270,6 @@ export function parseData(json: string): Data {
     if (day.sleep !== undefined && (!isObj(day.sleep) || !isTime(day.sleep.bed) || !isTime(day.sleep.wake) || (day.sleep.rhr !== undefined && !num(day.sleep.rhr)))) throw new Error('sleep');
     if (day.weight !== undefined && !(num(day.weight) && day.weight > 0)) throw new Error('weight');
   }
-  return { v: 1, settings: s as Settings, days: d.days };
+  if (d.profile !== undefined && d.profile !== null && !isProfile(d.profile)) throw new Error('profile');
+  return { v: 1, settings: s as Settings, days: d.days, ...(d.profile === undefined ? {} : { profile: d.profile }) };
 }
