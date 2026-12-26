@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, Pressable, Share, Text, View } from 'react-native';
+import { Pressable, Share, Text, View } from 'react-native';
 import { KINDS, PLAN, RECIPES } from './content';
 import {
   STEP_DEFS, duration, hhmm, hm, parseData, parseKey, sleepStats, steps, weekTotals,
@@ -54,7 +54,7 @@ export function SleepScreen() {
       </Section>
       <Section title="Ce qui compte">
         <P>Visez 7 à 9 h au lit et gardez la même heure de coucher chaque jour, car la régularité prime sur l’heure choisie.</P>
-        <P>le protocole se couche vers 20 h 30 et se réveille vers 4 h 30 ou 5 h. Son pouls au coucher descend à environ 39 s’il finit de manger à midi, mais il reste à 56 s’il mange une heure avant.</P>
+        <P>Manger tard élève le pouls au coucher et dégrade le sommeil. Finissez donc votre dernier repas au moins 4 h avant, puis suivez votre pouls pour voir l’effet.</P>
       </Section>
     </>
   );
@@ -224,8 +224,8 @@ export function MeScreen() {
         <TimeStepper label="Coucher" value={s.bed} step={15} onChange={(bed) => patchSettings({ bed })} />
         <TimeStepper label="Réveil" value={s.wake} step={15} onChange={(wake) => patchSettings({ wake })} />
         <P>{`Vous prévoyez ${hm(duration(s.bed, s.wake))} au lit. Toutes les étapes suivent ces deux heures.`}</P>
-        <Toggle label="Jeûne strict" detail="Dernier repas 7 h après le réveil, comme le protocole. Sinon, 4 h avant le coucher." value={s.strictFasting} color={C.food} onChange={(strictFasting) => patchSettings({ strictFasting })} />
-        <Button label={strict ? 'Horaires de le protocole appliqués' : 'Prendre les horaires de le protocole'} disabled={strict} onPress={() => patchSettings({ bed: 1230, wake: 300, strictFasting: true })} />
+        <Toggle label="Jeûne strict" detail="Dernier repas 7 h après le réveil. Sinon, 4 h avant le coucher." value={s.strictFasting} color={C.food} onChange={(strictFasting) => patchSettings({ strictFasting })} />
+        <Button label={strict ? 'Horaires du protocole appliqués' : 'Prendre les horaires du protocole'} disabled={strict} onPress={() => patchSettings({ bed: 1230, wake: 300, strictFasting: true })} />
         <Toggle
           label="Rappels"
           detail="10 min avant les étapes clés."
@@ -247,7 +247,7 @@ export function MeScreen() {
       <Section title="Objectifs quotidiens">
         <Stepper label="Énergie (kcal)" text={`${s.kcalGoal}`} color={C.food} onStep={(d) => patchSettings({ kcalGoal: Math.max(1200, Math.min(5000, s.kcalGoal + d * 50)) })} />
         <Stepper label="Protéines (g)" text={`${s.proteinGoal}`} color={C.food} onStep={(d) => patchSettings({ proteinGoal: Math.max(30, Math.min(300, s.proteinGoal + d * 5)) })} />
-        <P>2 250 kcal et 130 g sont les valeurs de le protocole. Adaptez-les à votre corps et à votre activité.</P>
+        <P>2 250 kcal et 130 g sont les valeurs du protocole d’origine. Adaptez-les à votre corps et à votre activité.</P>
       </Section>
       <Section title="Sauvegarde">
         <P>Vos données restent sur ce téléphone. Exportez-les avant d’en changer.</P>
@@ -272,10 +272,7 @@ export function MeScreen() {
         {msg ? <P style={{ color: C.text }}>{msg}</P> : null}
       </Section>
       <Section title="À savoir">
-        <P>Cette application est indépendante de un protocole public et de du protocole. Elle n’est pas un avis médical. Les médicaments sur ordonnance de le protocole en sont exclus volontairement. Consultez un médecin avant un jeûne, un sauna ou un entraînement intense, surtout en cas de grossesse, de diabète, de trouble alimentaire ou de maladie cardiaque.</P>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://example.com/').catch(() => {})} style={{ minHeight: 48, justifyContent: 'center' }}>
-          <Text style={{ color: C.care, fontFamily: F.m, fontSize: 16 }}>Lire le protocole d’origine</Text>
-        </Pressable>
+        <P>Cette application s’inspire d’un protocole de longévité public, sans lien avec son auteur. Elle n’est pas un avis médical et n’inclut aucun médicament sur ordonnance. Consultez un médecin avant un jeûne, un sauna ou un entraînement intense, surtout en cas de grossesse, de diabète, de trouble alimentaire ou de maladie cardiaque.</P>
       </Section>
     </>
   );

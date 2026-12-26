@@ -5,7 +5,7 @@ export type Domain = 'sleep' | 'food' | 'move' | 'light' | 'care';
 export type Settings = {
   bed: number; // minutes depuis minuit
   wake: number;
-  strictFasting: boolean; // dernier repas 7 h après le réveil, comme le protocole (réveil 5 h, repas à midi)
+  strictFasting: boolean; // dernier repas 7 h après le réveil, comme dans le protocole (réveil 5 h, repas à midi)
   extras: string[]; // étapes payantes activées
   reminders: boolean;
   kcalGoal: number;
@@ -69,14 +69,14 @@ export const STEP_DEFS: Def[] = [
   { id: 'light', domain: 'light', title: 'Lumière du matin', detail: 'Sortez dans la demi-heure qui suit le réveil. La lumière règle votre horloge interne.', at: fromWake(15), remind: true },
   { id: 'creatine', extra: true, domain: 'food', title: 'Créatine', detail: '5 g dans un verre d’eau. La version générique convient.', at: fromWake(25) },
   { id: 'breakfast', domain: 'food', title: 'Petit-déjeuner', detail: 'Protéines, noix, baies et 1 c. à s. d’huile d’olive.', at: fromWake(35) },
-  { id: 'workout', domain: 'move', title: 'Entraînement', detail: '60 à 90 min chez le protocole. 20 min suffisent pour commencer.', at: fromWake(60), remind: true },
+  { id: 'workout', domain: 'move', title: 'Entraînement', detail: '60 à 90 min dans l’idéal, mais 20 min suffisent pour commencer.', at: fromWake(60), remind: true },
   { id: 'sauna', extra: true, domain: 'care', title: 'Sauna sec', detail: '15 à 20 min entre 80 et 90 °C, 3 à 5 fois par semaine.', at: fromWake(150) },
   { id: 'redlight', extra: true, domain: 'light', title: 'Lumière rouge', detail: '6 min, corps entier.', at: fromWake(180) },
   { id: 'skin', domain: 'care', title: 'Visage et protection solaire', detail: 'Nettoyant, hydratant, écran minéral si l’indice UV est élevé.', at: fromWake(210) },
   { id: 'greens', domain: 'food', title: 'Super Veggie', detail: 'Lentilles, brocoli, chou-fleur, champignons.', at: fromWake(360) },
   { id: 'moves', domain: 'move', title: 'Pauses actives', detail: '2 à 3 min de mouvement toutes les 30 min, 5 à 10 min après chaque repas.', at: fromWake(390) },
   { id: 'caffeine', domain: 'sleep', title: 'Dernière caféine', detail: 'Plus de café ni d’alcool dans les 8 à 10 h avant le coucher.', at: beforeBed(600), remind: true },
-  { id: 'fluids', domain: 'sleep', title: 'Réduire les boissons', detail: 'le protocole arrête de boire 4 h 30 avant le coucher. Buvez si vous avez soif.', at: beforeBed(270) },
+  { id: 'fluids', domain: 'sleep', title: 'Réduire les boissons', detail: 'Le protocole arrête les boissons 4 h 30 avant le coucher. Buvez si vous avez soif.', at: beforeBed(270) },
   { id: 'lastmeal', domain: 'food', title: 'Dernier repas terminé', detail: 'Au moins 4 h avant le coucher.', at: lastMeal, remind: true },
   { id: 'screens', domain: 'sleep', title: 'Éteignez les écrans', cta: 'Commencer le retour au calme', detail: 'Lisez, étirez-vous ou parlez avec vos proches, sous une lumière tamisée.', at: beforeBed(60), remind: true },
   { id: 'walk', domain: 'move', title: 'Marche du soir', detail: '10 min dehors, sans téléphone.', at: beforeBed(55) },

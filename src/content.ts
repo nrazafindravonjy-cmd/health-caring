@@ -1,6 +1,6 @@
 import type { WorkoutKind } from './logic';
 
-// Quantités : protocole public. Les kcal et protéines du Super Veggie, et les
+// Quantités : protocole d’origine (voir README). Les kcal et protéines du Super Veggie, et les
 // protéines de la patate douce, sont nos estimations à partir des ingrédients.
 export const RECIPES = [
   {
@@ -30,7 +30,7 @@ export const KINDS: Record<WorkoutKind, { label: string; min: number }> = {
   mobility: { label: 'Mobilité', min: 15 },
 };
 
-// Semaine type du guide d’exercice du protocole (14 octobre 2026), index 0 = lundi.
+// Semaine type du guide d’exercice cité dans le README, index 0 = lundi.
 export const PLAN: { title: string; time: string; body: string }[] = [
   { title: 'Force et cardio modéré', time: '60 min', body: 'Squats 3×10-15, pompes 3×8-12, rowing à un bras 3×10-12, marche du fermier 3×30 s, planche 3×20-30 s. Puis 25 min de cardio modéré.' },
   { title: 'Intervalles courts', time: '10 min', body: '8 × 20 s à fond, 20 s de repos (40 s si vous débutez). Finissez en cardio modéré.' },

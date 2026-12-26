@@ -2,14 +2,14 @@
   "expo": {
     "name": "Health Caring",
     "slug": "health-caring",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FFFFFF",
     "android": {
       "package": "com.healthcaring.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#FFD9B8",
         "foregroundImage": "./assets/android-icon-foreground.png",
