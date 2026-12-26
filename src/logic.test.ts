@@ -83,3 +83,37 @@ test('sauvegarde : aller-retour et rejet des données invalides', () => {
   for (const bad of ['{}', 'x', '{"v":1,"settings":{"bed":"x"},"days":{}}', '{"v":1,"settings":{},"days":{"2026-01-01":{"meals":[{}]}}}'])
     assert.throws(() => L.parseData(bad));
 });
+
+test('durées arrondies sans perdre une heure', () => assert.equal(L.hm(479.6), '8 h 00'));
+
+test('sauvegarde : champs abîmés rejetés', () => {
+  const day = (d: unknown, key = '2026-01-01') => JSON.stringify({ v: 1, settings: {}, days: { [key]: d } });
+  assert.doesNotThrow(() => L.parseData(day({ sleep: { bed: 1, wake: 2, rhr: 55 }, weight: 70 })));
+  for (const bad of [day({ sleep: { bed: 1, wake: 2, rhr: {} } }), day({ sleep: { bed: 1.5, wake: 2 } }), day({}, '2026-99-99'), day({ weight: 0 }), day({ meals: [{ name: 'x', kcal: 1, protein: 1 }] }), '{"v":1,"settings":{"extras":[{}]},"days":{}}', '{"v":1,"settings":{"reminders":"x"},"days":{}}'])
+    assert.throws(() => L.parseData(bad), bad);
+});
+
+test('étape repoussée : annoncée, puis de retour', () => {
+  const day = { done: L.steps(S).filter((x) => x.id !== 'bed').map((x) => x.id) };
+  assert.deepEqual(L.agenda(S.bed, day, ['bed'], S).waiting.map((x) => x.id), ['bed']);
+  assert.equal(L.agenda(S.bed + 30, day, [], S).focus?.id, 'bed');
+});
+
+test('tous les horaires permis : ordre, bon jour et étape du moment', () => {
+  for (let bed = 0; bed < L.DAY; bed += 15)
+    for (let len = 180; len <= 840; len += 30)
+      for (const strictFasting of [false, true]) {
+        const s = { ...S, bed, wake: L.mod(bed + len), strictFasting, extras: ['creatine', 'sauna', 'redlight'] };
+        const label = `${L.hhmm(s.bed)}-${L.hhmm(s.wake)}`;
+        const list = L.steps(s);
+        assert.equal(list.at(-1)!.id, 'bed', label);
+        for (const x of list) {
+          const t = new Date(2026, 5, 10, 0, s.wake + L.mod(x.at - s.wake));
+          assert.equal(L.logicalToday(t, s), '2026-06-10', `${label} ${x.id}`);
+          const others = { done: list.filter((y) => y !== x).map((y) => y.id) };
+          assert.equal(L.agenda(x.at, others, [], s).focus?.id, x.id, `${label} ${x.id}`);
+        }
+        // Une heure après le coucher, la journée est encore la même (sauf nuit trop courte).
+        if (len >= 180) assert.equal(L.logicalToday(new Date(2026, 5, 10, 0, s.wake + L.mod(s.bed - s.wake) + 60), s), '2026-06-10', label);
+      }
+});

@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import { Pressable, Share, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Linking, Pressable, Share, Text, View } from 'react-native';
 import { KINDS, PLAN, RECIPES } from './content';
 import {
-  STEP_DEFS, duration, hhmm, hm, parseData, parseKey, sleepStats, steps, weekTotals,
+  STEP_DEFS, duration, hhmm, hm, parseData, parseKey, sleepStats, steps, validNight, weekTotals,
   type Meal, type WorkoutKind,
 } from './logic';
-import { askPermission } from './reminders';
+import { askExact, askPermission, hasPermission, isExact, syncReminders } from './reminders';
 import { useStore } from './store';
 import { Bar, Button, C, DayNav, Entry, F, H1, Input, Num, P, Section, Stepper, TimeStepper, Toggle, dayLabel, domainColor, st, tap, toNum } from './ui';
 
@@ -26,7 +26,7 @@ export function SleepScreen() {
         <Num style={{ fontSize: 58, lineHeight: 68, color: cur ? C.text : C.dim }}>{hm(duration(v.bed, v.wake))}</Num>
         <P>{cur ? 'Nuit enregistrée' : 'Nuit prévue, à confirmer'}</P>
       </View>
-      <TimeStepper label="Endormissement" value={v.bed} color={C.sleep} onChange={(bed) => set({ bed })} />
+      <TimeStepper label="Coucher" value={v.bed} color={C.sleep} onChange={(bed) => set({ bed })} />
       <TimeStepper label="Réveil" value={v.wake} color={C.sleep} onChange={(wake) => set({ wake })} />
       <Stepper label="Pouls au coucher" text={rhr ? `${rhr}` : '–'} color={C.sleep} onStep={(d) => set({ rhr: rhr ? Math.max(30, Math.min(150, rhr + d)) : 60 })} />
       <View style={{ marginTop: 10 }}>
@@ -107,7 +107,7 @@ export function FoodScreen() {
       </Section>
       <Section title="Autre repas">
         <View style={{ flexDirection: 'row' }}>
-          <Input label="Nom" value={name} onChange={setName} />
+          <Input label="Nom" max={60} value={name} onChange={setName} />
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Input label="Énergie (kcal)" value={kcal} onChange={setKcal} numeric />
@@ -170,7 +170,7 @@ export function MoveScreen() {
         <Button
           label="Enregistrer la séance"
           color={C.move}
-          onPress={() => patchDay((d) => ({ workouts: [...(d.workouts ?? []), { id: newId(), kind, min }], done: [...new Set([...(d.done ?? []), 'workout'])] }))}
+          onPress={() => patchDay((d) => ({ workouts: [...(d.workouts ?? []), { id: newId(), kind, min }], done: [...new Set([...(d.done ?? []), 'workout'])], skipped: d.skipped?.filter((x) => x !== 'workout') }))}
         />
         {list.map((x) => (
           <Entry key={x.id} title={KINDS[x.kind]?.label ?? x.kind} value={`${x.min} min`} onRemove={() => patchDay((d) => ({ workouts: d.workouts?.filter((y) => y.id !== x.id) }))} />
@@ -181,7 +181,7 @@ export function MoveScreen() {
 }
 
 export function WeightScreen() {
-  const { data, date, patchDay } = useStore();
+  const { data, patchDay } = useStore();
   const [weight, setWeight] = useState('');
   const w = toNum(weight);
   const history = Object.entries(data.days)
@@ -195,7 +195,7 @@ export function WeightScreen() {
           <Button
             label="Enregistrer"
             color={C.care}
-            disabled={!w}
+            disabled={w === null || w < 20 || w > 400}
             onPress={() => {
               patchDay(() => ({ weight: w! }));
               setWeight('');
@@ -203,7 +203,7 @@ export function WeightScreen() {
           />
         </View>
         {history.map((h) => (
-          <P key={h.k}>{`${parseKey(h.k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}${h.k === date ? ' (jour affiché)' : ''} : ${String(h.w).replace('.', ',')} kg`}</P>
+          <Entry key={h.k} title={parseKey(h.k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })} value={`${String(h.w).replace('.', ',')} kg`} onRemove={() => patchDay(() => ({ weight: undefined }), h.k)} />
         ))}
       {history.length === 0 && <P>Notez votre poids une fois par semaine, le matin, pour suivre la tendance.</P>}
     </View>
@@ -216,14 +216,30 @@ export function MeScreen() {
   const [paste, setPaste] = useState('');
   const [msg, setMsg] = useState('');
   const [denied, setDenied] = useState(false);
+  const [exact, setExact] = useState(true);
+  const [confirm, setConfirm] = useState(false);
+  const night = (p: { bed?: number; wake?: number }) => {
+    if (validNight(p.bed ?? s.bed, p.wake ?? s.wake) || !validNight(s.bed, s.wake)) patchSettings(p);
+  };
+  // L’autorisation peut être retirée dans les réglages d’Android, sans que l’application le sache.
+  useEffect(() => {
+    if (!s.reminders) return;
+    const check = () => {
+      hasPermission().then((ok) => setDenied(!ok)).catch(() => {});
+      isExact().then(setExact).catch(() => {});
+    };
+    check();
+    const sub = AppState.addEventListener('change', (x) => x === 'active' && check());
+    return () => sub.remove();
+  }, [s.reminders]);
   const strict = s.bed === 1230 && s.wake === 300 && s.strictFasting;
   return (
     <>
       <H1>Réglages</H1>
       <Section title="Mon rythme">
-        <TimeStepper label="Coucher" value={s.bed} step={15} onChange={(bed) => patchSettings({ bed })} />
-        <TimeStepper label="Réveil" value={s.wake} step={15} onChange={(wake) => patchSettings({ wake })} />
-        <P>{`Vous prévoyez ${hm(duration(s.bed, s.wake))} au lit. Toutes les étapes suivent ces deux heures.`}</P>
+        <TimeStepper label="Coucher" value={s.bed} step={15} onChange={(bed) => night({ bed })} />
+        <TimeStepper label="Réveil" value={s.wake} step={15} onChange={(wake) => night({ wake })} />
+        <P>{`Vous prévoyez ${hm(duration(s.bed, s.wake))} au lit. Toutes les étapes suivent ces deux heures, qui doivent laisser 3 à 14 h au lit.`}</P>
         <Toggle label="Jeûne strict" detail="Dernier repas 7 h après le réveil. Sinon, 4 h avant le coucher." value={s.strictFasting} color={C.food} onChange={(strictFasting) => patchSettings({ strictFasting })} />
         <Button label={strict ? 'Horaires du protocole appliqués' : 'Prendre les horaires du protocole'} disabled={strict} onPress={() => patchSettings({ bed: 1230, wake: 300, strictFasting: true })} />
         <Toggle
@@ -236,7 +252,29 @@ export function MeScreen() {
             patchSettings({ reminders: on && ok });
           }}
         />
-        {denied && <P style={{ color: C.move }}>Android bloque les notifications. Autorisez-les dans les réglages du téléphone, puis réessayez.</P>}
+        {s.reminders && !denied && !exact && (
+          <>
+            <P>Android peut retarder ces rappels d’une heure. Autorisez « Alarmes et rappels » pour les recevoir à l’heure.</P>
+            <Button
+              quiet
+              label="Recevoir les rappels à l’heure"
+              onPress={() =>
+                void askExact()
+                  .then((ok) => {
+                    setExact(ok);
+                    if (ok) syncReminders(s);
+                  })
+                  .catch(() => {})
+              }
+            />
+          </>
+        )}
+        {denied && (
+          <>
+            <P style={{ color: C.move }}>Android bloque les notifications. Autorisez-les dans les réglages du téléphone.</P>
+            <Button quiet label="Ouvrir les réglages Android" onPress={() => void Linking.openSettings().catch(() => {})} />
+          </>
+        )}
       </Section>
       <Section title="Étapes payantes">
         <P>Le protocole de base est gratuit, donc ces étapes restent facultatives.</P>
@@ -253,15 +291,25 @@ export function MeScreen() {
         <P>Vos données restent sur ce téléphone. Exportez-les avant d’en changer.</P>
         <Button quiet label="Exporter mes données" onPress={() => void Share.share({ message: JSON.stringify(data) }).catch(() => setMsg('Le partage a échoué. Réessayez.'))} />
         <View style={{ flexDirection: 'row' }}>
-          <Input label="Coller une sauvegarde" value={paste} onChange={setPaste} />
+          <Input label="Coller une sauvegarde" value={paste} onChange={(x) => {
+            setPaste(x);
+            setConfirm(false);
+          }} />
         </View>
         <Button
           quiet
-          label="Remplacer mes données"
+          label={confirm ? 'Confirmer : effacer et remplacer' : 'Remplacer mes données'}
           disabled={!paste.trim()}
           onPress={() => {
             try {
-              replace(parseData(paste));
+              const d = parseData(paste);
+              if (!confirm) {
+                setConfirm(true);
+                setMsg(`Sauvegarde valide de ${Object.keys(d.days).length} jours. Elle remplacera vos données actuelles.`);
+                return;
+              }
+              replace(d);
+              setConfirm(false);
               setPaste('');
               setMsg('Sauvegarde restaurée.');
             } catch {

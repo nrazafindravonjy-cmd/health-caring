@@ -45,7 +45,12 @@ export const mod = (m: number) => ((m % DAY) + DAY) % DAY;
 export const hhmm = (m: number) =>
   `${String(Math.floor(mod(m) / 60)).padStart(2, '0')}:${String(mod(m) % 60).padStart(2, '0')}`;
 export const duration = (bed: number, wake: number) => mod(wake - bed);
-export const hm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min) % 60).padStart(2, '0')}`;
+export const hm = (min: number) => {
+  const m = Math.round(min);
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+};
+/** Entre 3 h et 14 h au lit : au-delà, les étapes de la journée se chevaucheraient. */
+export const validNight = (bed: number, wake: number) => duration(bed, wake) >= 180 && duration(bed, wake) <= 840;
 
 export type Step = {
   id: string;
@@ -104,10 +109,10 @@ export const shiftKey = (k: string, n: number) => {
   return dateKey(d);
 };
 
-/** Le jour change à 4 h, ou une heure avant le réveil s’il est plus matinal ou si le coucher suit 4 h (travail de nuit). */
+/** Le jour change à 4 h, ou 2 h après un coucher tardif, mais toujours au moins une heure avant le réveil. */
 export function rollover(s: Settings): number {
-  const nightShift = s.bed >= 240 && s.bed < s.wake;
-  return Math.max(0, nightShift ? s.wake - 60 : Math.min(240, s.wake - 60));
+  const late = s.bed < s.wake ? s.bed + 120 : 0;
+  return Math.max(0, Math.min(Math.max(240, late), s.wake - 60));
 }
 export function logicalToday(now: Date, s: Settings): string {
   const k = dateKey(now);
@@ -135,6 +140,8 @@ export function agenda(minute: number, day: Day | undefined, snoozed: string[], 
   const focus = open.find((x) => off(x) - 15 <= pos && pos <= off(x) + 120 && !snoozed.includes(x.id));
   return {
     focus,
+    // Étapes repoussées dont l’heure est encore bonne : elles vont revenir.
+    waiting: open.filter((x) => off(x) - 15 <= pos && pos <= off(x) + 120 && snoozed.includes(x.id)),
     next: open.find((x) => x !== focus && (off(x) - 15 > pos || (focus && off(x) >= off(focus) && !snoozed.includes(x.id)))),
     missed: open.filter((x) => off(x) + 120 < pos).length,
   };
@@ -179,22 +186,26 @@ export function sleepStats(days: Data['days'], key: string, target: number) {
 
 const isObj = (x: unknown): x is Record<string, any> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
-const isTime = (x: unknown): x is number => num(x) && x >= 0 && x < DAY;
+const isTime = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) < DAY;
+const strings = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === 'string');
+const isDate = (k: string) => /^\d{4}-\d\d-\d\d$/.test(k) && dateKey(parseKey(k)) === k;
+const entry = (x: unknown): x is Record<string, any> => isObj(x) && typeof x.id === 'string';
 
 /** Valide une sauvegarde. Lève une erreur plutôt que de charger des données corrompues. */
 export function parseData(json: string): Data {
   const d = JSON.parse(json);
   if (!isObj(d) || d.v !== 1 || !isObj(d.settings) || !isObj(d.days)) throw new Error('format');
   const s = { ...DEFAULTS.settings, ...d.settings };
-  if (!isTime(s.bed) || !isTime(s.wake) || !num(s.kcalGoal) || !num(s.proteinGoal) || !Array.isArray(s.extras)) throw new Error('settings');
+  if (!isTime(s.bed) || !isTime(s.wake) || !num(s.kcalGoal) || s.kcalGoal <= 0 || !num(s.proteinGoal) || s.proteinGoal <= 0 || !strings(s.extras)) throw new Error('settings');
+  if (typeof s.strictFasting !== 'boolean' || typeof s.reminders !== 'boolean') throw new Error('settings');
   for (const [k, day] of Object.entries(d.days)) {
-    if (!/^\d{4}-\d\d-\d\d$/.test(k) || !isObj(day)) throw new Error('day');
-    for (const f of ['done', 'skipped', 'meals', 'workouts']) if (day[f] !== undefined && !Array.isArray(day[f])) throw new Error(f);
-    if ([...(day.done ?? []), ...(day.skipped ?? [])].some((x) => typeof x !== 'string')) throw new Error('done');
-    if (day.meals?.some((m: any) => !isObj(m) || typeof m.name !== 'string' || !num(m.kcal) || !num(m.protein))) throw new Error('meals');
-    if (day.workouts?.some((w: any) => !isObj(w) || typeof w.kind !== 'string' || !num(w.min))) throw new Error('workouts');
-    if (day.sleep !== undefined && (!isObj(day.sleep) || !isTime(day.sleep.bed) || !isTime(day.sleep.wake))) throw new Error('sleep');
-    if (day.weight !== undefined && !num(day.weight)) throw new Error('weight');
+    if (!isDate(k) || !isObj(day)) throw new Error('day');
+    for (const f of ['done', 'skipped']) if (day[f] !== undefined && !strings(day[f])) throw new Error(f);
+    for (const f of ['meals', 'workouts']) if (day[f] !== undefined && !(Array.isArray(day[f]) && day[f].every(entry))) throw new Error(f);
+    if (day.meals?.some((m: any) => typeof m.name !== 'string' || !num(m.kcal) || !num(m.protein) || m.kcal < 0 || m.protein < 0)) throw new Error('meals');
+    if (day.workouts?.some((w: any) => typeof w.kind !== 'string' || !num(w.min) || w.min < 0)) throw new Error('workouts');
+    if (day.sleep !== undefined && (!isObj(day.sleep) || !isTime(day.sleep.bed) || !isTime(day.sleep.wake) || (day.sleep.rhr !== undefined && !num(day.sleep.rhr)))) throw new Error('sleep');
+    if (day.weight !== undefined && !(num(day.weight) && day.weight > 0)) throw new Error('weight');
   }
   return { v: 1, settings: s as Settings, days: d.days };
 }

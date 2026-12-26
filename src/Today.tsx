@@ -31,35 +31,41 @@ function Quiet({ label, onPress, color = C.dim }: { label: string; onPress: () =
   );
 }
 
-export function Today({ top, moment, openSection }: { top: number; moment: Moment; openSection: (s: SectionId) => void }) {
-  const { data, now, today, date, setDate, patchDay, snoozed, snooze } = useStore();
+export function Today({ top, moment, openSection, onSky }: { onSky: (height: number) => void; top: number; moment: Moment; openSection: (s: SectionId) => void }) {
+  const { data, now, today, date, setDate, patchDay, naps, snoozed, snooze, notice } = useStore();
   const [open, setOpen] = useState<Moment | null>(null);
   const s = data.settings;
   const day: Day | undefined = data.days[date];
   const isToday = date === today;
   const list = steps(s);
   const r = score(day, s);
-  const { focus, next, missed } = agenda(now.getHours() * 60 + now.getMinutes(), day, snoozed, s);
+  const { focus, next, missed, waiting } = agenda(now.getHours() * 60 + now.getMinutes(), day, snoozed, s);
   const cur = isToday ? focus : undefined;
   const t = THEMES[moment];
 
   const group = cur ? list.filter((x) => momentOf(x.at, s) === momentOf(cur.at, s)) : list;
   const complete = r.done === r.total;
   let kicker = dayLabel(date, today);
-  let title = `${r.done} étapes sur ${r.total}`;
+  let title = `${r.done} sur ${r.total} étapes`;
   let body = 'Cochez ci-dessous les étapes que vous avez faites ce jour-là.';
   if (cur) {
     kicker = `${NAMES[momentOf(cur.at, s)]}, étape ${group.findIndex((x) => x.id === cur.id) + 1} sur ${group.length}`;
     title = cur.title;
     body = cur.detail;
   } else if (isToday) {
-    kicker = complete || next ? 'Aujourd’hui' : 'Fin de journée';
-    title = complete ? 'Journée complète' : !next ? 'Bonne nuit' : missed ? 'Rien à faire pour l’instant' : 'Vous êtes à jour';
+    const over = !next && !waiting.length;
+    const late = over && moment === 'soir';
+    kicker = complete || !late ? 'Aujourd’hui' : 'Fin de journée';
+    title = complete ? 'Journée complète' : waiting.length ? 'Petite pause' : over ? (late ? 'Bonne nuit' : 'Journée terminée') : missed ? 'Rien à faire pour l’instant' : 'Vous êtes à jour';
     body = [
+      ...waiting.map((x) => {
+        const at = new Date(naps[x.id]);
+        return `« ${x.title} » revient à ${hhmm(at.getHours() * 60 + at.getMinutes())}.`;
+      }),
       next && `Prochaine étape à ${hhmm(next.at)} : ${next.title.toLowerCase()}.`,
       missed > 0 && (missed === 1 ? 'Une étape reste à cocher si vous l’avez faite.' : `${missed} étapes restent à cocher si vous les avez faites.`),
       complete && 'Vous avez suivi toutes les étapes du jour.',
-    ].filter(Boolean).join(' ') || 'Dormez bien, la journée est terminée.';
+    ].filter(Boolean).join(' ') || (late ? 'Dormez bien, à demain.' : 'Il n’y a plus d’étape prévue aujourd’hui.');
   }
 
   const mark = (id: string) => patchDay((d) => ({ done: [...without(d.done, id), id], skipped: without(d.skipped, id) }));
@@ -68,7 +74,8 @@ export function Today({ top, moment, openSection }: { top: number; moment: Momen
 
   return (
     <>
-      <Sky moment={moment} top={top}>
+      <View onLayout={(e) => onSky(e.nativeEvent.layout.height)}>
+        <Sky moment={moment} top={top}>
         <View style={{ paddingHorizontal: 24 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48 }}>
             <Text style={{ flex: 1, fontFamily: F.m, fontSize: 16, color: t.kicker }}>{kicker}</Text>
@@ -76,10 +83,12 @@ export function Today({ top, moment, openSection }: { top: number; moment: Momen
           </View>
           <H1 style={{ color: t.ink, maxWidth: '64%' }}>{title}</H1>
         </View>
-      </Sky>
+        </Sky>
+      </View>
       <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 28 }}>
+        {notice ? <P style={{ color: C.move, marginBottom: 10 }}>{notice}</P> : null}
         <P>{body}</P>
-        <View style={{ flexDirection: 'row', gap: 5, marginTop: 14, marginBottom: 18 }} accessible accessibilityLabel={`${r.done} étapes faites sur ${r.total} aujourd’hui`}>
+        <View style={{ flexDirection: 'row', gap: 5, marginTop: 14, marginBottom: 18 }} accessible accessibilityLabel={`Étapes faites : ${group.filter((x) => day?.done?.includes(x.id)).length} sur ${group.length}`}>
           {group.map((x) => (
             <View key={x.id} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: day?.done?.includes(x.id) ? t.accent : t.soft }} />
           ))}
@@ -135,7 +144,7 @@ export function Today({ top, moment, openSection }: { top: number; moment: Momen
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: on }}
-                accessibilityLabel={`${NAMES[m]}, ${n} étapes faites sur ${items.length}`}
+                accessibilityLabel={`${NAMES[m]}, ${n} sur ${items.length}`}
                 onPress={() => {
                   tap();
                   setOpen(on ? null : m);

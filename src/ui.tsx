@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextProps } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { hhmm, mod, parseKey, shiftKey, type Domain } from './logic';
@@ -88,6 +88,7 @@ export function Stepper({ label, text, onStep, color = C.text }: { label: string
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
   };
+  useEffect(() => stop, []); // changer d’écran pendant l’appui arrête la répétition
   const btn = (dir: 1 | -1) => (
     <Pressable
       accessibilityRole="button"
@@ -136,7 +137,7 @@ export function Bar({ label, value, goal, unit, color }: { label: string; value:
   );
 }
 
-export function Input({ label, value, onChange, numeric, flex = 1 }: { label: string; value: string; onChange: (v: string) => void; numeric?: boolean; flex?: number }) {
+export function Input({ label, value, onChange, numeric, max = numeric ? 6 : undefined, flex = 1 }: { label: string; value: string; onChange: (v: string) => void; numeric?: boolean; max?: number; flex?: number }) {
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ flex, gap: 5 }}>
@@ -148,7 +149,7 @@ export function Input({ label, value, onChange, numeric, flex = 1 }: { label: st
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
         keyboardType={numeric ? 'decimal-pad' : 'default'}
-        maxLength={numeric ? 6 : undefined}
+        maxLength={max}
         style={[st.input, { borderColor: focus ? C.text : '#8593A5' }]}
       />
     </View>
@@ -156,8 +157,8 @@ export function Input({ label, value, onChange, numeric, flex = 1 }: { label: st
 }
 /** Accepte la virgule française. Renvoie null si la saisie n’est pas un nombre positif. */
 export const toNum = (s: string) => {
-  const n = Number(s.trim().replace(',', '.'));
-  return s.trim() && Number.isFinite(n) && n >= 0 ? n : null;
+  const t = s.trim().replace(',', '.');
+  return /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null;
 };
 
 export const Entry = ({ title, value, onRemove }: { title: string; value: string; onRemove: () => void }) => (
