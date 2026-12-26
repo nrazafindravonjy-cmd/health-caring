@@ -11,7 +11,7 @@
       "package": "com.healthcaring.app",
       "versionCode": 4,
       "adaptiveIcon": {
-        "backgroundColor": "#FFD9B8",
+        "backgroundColor": "#FFF1E3",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -28,8 +28,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/android-icon-monochrome.png",
-          "color": "#B9502A"
+          "icon": "./assets/notification-icon.png",
+          "color": "#C74A67"
         }
       ]
     ]
