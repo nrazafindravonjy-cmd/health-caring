@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Health Caring",
-    "slug": "health-caring",
-    "version": "1.1.1",
+    "name": "Sanitory",
+    "slug": "sanitory",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FFFFFF",
     "android": {
       "package": "com.healthcaring.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#FFD9B8",
         "foregroundImage": "./assets/android-icon-foreground.png",

@@ -1,4 +1,4 @@
-# Health Caring
+# Sanitory
 
 Application Android, en français, pour suivre un rythme de vie inspiré d’un protocole de longévité public : sommeil, repas, sport, lumière et soins. Elle fonctionne hors ligne, sans compte ni serveur.
 

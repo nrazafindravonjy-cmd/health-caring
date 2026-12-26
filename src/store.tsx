@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { AppState } from 'react-native';
 import { DEFAULTS, logicalToday, parseData, type Data, type Day, type Settings } from './logic';
 
-const KEY = 'health-caring';
+const KEY = 'health-caring'; // ancien nom, conservé pour garder les données existantes
 
 type Store = {
   data: Data;
