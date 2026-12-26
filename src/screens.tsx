@@ -1,67 +1,15 @@
 import { useState } from 'react';
 import { Linking, Pressable, Share, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { KINDS, PLAN, RECIPES } from './content';
-import { Dial } from './Dial';
 import {
-  STEP_DEFS, duration, hhmm, hm, nextStep, parseData, parseKey, score, sleepStats, steps, weekTotals,
+  STEP_DEFS, duration, hhmm, hm, parseData, parseKey, sleepStats, steps, weekTotals,
   type Meal, type WorkoutKind,
 } from './logic';
 import { askPermission } from './reminders';
 import { useStore } from './store';
-import { Bar, Button, C, Entry, F, H1, Input, Num, P, Section, Stepper, TimeStepper, Toggle, domainColor, st, tap, toNum } from './ui';
+import { Bar, Button, C, DayNav, Entry, F, H1, Input, Num, P, Section, Stepper, TimeStepper, Toggle, dayLabel, domainColor, st, tap, toNum } from './ui';
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-export function Today() {
-  const { data, now, today, date, patchDay } = useStore();
-  const s = data.settings;
-  const list = steps(s);
-  const done = data.days[date]?.done ?? [];
-  const r = score(data.days[date], s);
-  const isToday = date === today;
-  const minute = now.getHours() * 60 + now.getMinutes();
-  const next = isToday ? nextStep(minute, done, s) : undefined;
-  const caption = r.done === r.total ? 'Journée complète' : next ? `${hhmm(next.at)}\n${next.title}` : `${r.done} étapes sur ${r.total}`;
-  const toggle = (id: string) => {
-    tap();
-    patchDay((d) => ({ done: d.done?.includes(id) ? d.done.filter((x) => x !== id) : [...(d.done ?? []), id] }));
-  };
-  return (
-    <>
-      <Dial s={s} steps={list} done={done} now={isToday ? minute : null} pct={r.pct} caption={caption} />
-      <View style={{ marginTop: 14 }}>
-        {list.map((x) => {
-          const on = done.includes(x.id);
-          const c = domainColor(x.domain);
-          return (
-            <Pressable
-              key={x.id}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: on }}
-              accessibilityLabel={`${hhmm(x.at)}, ${x.title}`}
-              onPress={() => toggle(x.id)}
-              style={({ pressed }) => ({ flexDirection: 'row', gap: 14, paddingVertical: 13, opacity: pressed ? 0.6 : 1 })}
-            >
-              <Num style={{ width: 50, fontSize: 16, lineHeight: 24, color: x.id === next?.id ? c : on ? C.dim : C.text }}>{hhmm(x.at)}</Num>
-              <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: c, backgroundColor: on ? c : 'transparent', alignItems: 'center', justifyContent: 'center', boxShadow: on || x.id === next?.id ? `0 0 14px ${c}88` : undefined }}>
-                {on && (
-                  <Svg width={14} height={14} viewBox="0 0 14 14">
-                    <Path d="M2.5 7.5l3 3 6-7" stroke={C.bg} strokeWidth={2.4} fill="none" />
-                  </Svg>
-                )}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[st.label, { fontFamily: F.b, color: on ? C.dim : C.text }]}>{x.title}</Text>
-                {!on && <P style={{ fontSize: 14, lineHeight: 20 }}>{x.detail}</P>}
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </>
-  );
-}
 
 export function SleepScreen() {
   const { data, date, patchDay } = useStore();
@@ -75,7 +23,7 @@ export function SleepScreen() {
   return (
     <>
       <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-        <Num style={{ fontSize: 58, lineHeight: 68, color: cur ? C.text : C.dim, textShadowColor: C.sleep, textShadowRadius: 20 }}>{hm(duration(v.bed, v.wake))}</Num>
+        <Num style={{ fontSize: 58, lineHeight: 68, color: cur ? C.text : C.dim }}>{hm(duration(v.bed, v.wake))}</Num>
         <P>{cur ? 'Nuit enregistrée' : 'Nuit prévue, à confirmer'}</P>
       </View>
       <TimeStepper label="Endormissement" value={v.bed} color={C.sleep} onChange={(bed) => set({ bed })} />
@@ -92,7 +40,7 @@ export function SleepScreen() {
             return (
               <View key={n.key} style={{ flex: 1, alignItems: 'center', gap: 5 }} accessible accessibilityLabel={`${day} : ${m ? hm(m) : 'aucune donnée'}`}>
                 <P style={{ fontSize: 12, lineHeight: 16 }}>{m ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : ''}</P>
-                <View style={{ width: '70%', maxWidth: 26, height: m ? Math.max(6, (Math.min(m, MAX) / MAX) * 100) : 3, borderRadius: 6, backgroundColor: m ? C.sleep : C.line, boxShadow: m ? `0 0 14px ${C.sleep}77` : undefined }} />
+                <View style={{ width: '100%', maxWidth: 40, height: m ? Math.max(6, (Math.min(m, MAX) / MAX) * 100) : 3, borderRadius: 10, backgroundColor: !m ? C.line : n.key === date ? C.sleep : '#B5B1DC' }} />
                 <P style={{ fontSize: 12, lineHeight: 16 }}>{day}</P>
               </View>
             );
@@ -141,7 +89,7 @@ export function FoodScreen() {
       )}
       <Section title="Recettes du protocole">
         {RECIPES.map((r) => (
-          <View key={r.name} style={{ backgroundColor: C.panel, borderRadius: 18, padding: 16, gap: 10 }}>
+          <View key={r.name} style={{ backgroundColor: C.panel, borderRadius: 24, padding: 18, gap: 10 }}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: open === r.name }} onPress={() => setOpen(open === r.name ? null : r.name)} style={{ minHeight: 48, justifyContent: 'center' }}>
               <Text style={[st.label, { fontFamily: F.b }]}>{r.name}</Text>
               <P style={{ fontSize: 14 }}>{`${r.kcal} kcal, ${r.protein} g de protéines. ${r.note}.`}</P>
@@ -212,9 +160,9 @@ export function MoveScreen() {
                 setKind(k);
                 setMin(KINDS[k].min);
               }}
-              style={{ minHeight: 48, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 24, borderWidth: 1.5, borderColor: k === kind ? C.move : C.line, backgroundColor: k === kind ? `${C.move}22` : 'transparent' }}
+              style={{ minHeight: 48, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 24, backgroundColor: k === kind ? C.move : C.panel }}
             >
-              <Text style={{ color: k === kind ? C.text : C.dim, fontSize: 16 }}>{KINDS[k].label}</Text>
+              <Text style={{ color: k === kind ? '#fff' : C.text, fontFamily: F.m, fontSize: 16 }}>{KINDS[k].label}</Text>
             </Pressable>
           ))}
         </View>
@@ -232,18 +180,42 @@ export function MoveScreen() {
   );
 }
 
-export function MeScreen() {
-  const { data, date, patchDay, patchSettings, replace } = useStore();
-  const s = data.settings;
+export function WeightScreen() {
+  const { data, date, patchDay } = useStore();
   const [weight, setWeight] = useState('');
-  const [paste, setPaste] = useState('');
-  const [msg, setMsg] = useState('');
-  const [denied, setDenied] = useState(false);
   const w = toNum(weight);
   const history = Object.entries(data.days)
     .flatMap(([k, d]) => (d.weight ? [{ k, w: d.weight }] : []))
     .sort((a, b) => b.k.localeCompare(a.k))
     .slice(0, 5);
+  return (
+    <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
+          <Input label="Poids (kg)" value={weight} onChange={setWeight} numeric />
+          <Button
+            label="Enregistrer"
+            color={C.care}
+            disabled={!w}
+            onPress={() => {
+              patchDay(() => ({ weight: w! }));
+              setWeight('');
+            }}
+          />
+        </View>
+        {history.map((h) => (
+          <P key={h.k}>{`${parseKey(h.k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}${h.k === date ? ' (jour affiché)' : ''} : ${String(h.w).replace('.', ',')} kg`}</P>
+        ))}
+      {history.length === 0 && <P>Notez votre poids une fois par semaine, le matin, pour suivre la tendance.</P>}
+    </View>
+  );
+}
+
+export function MeScreen() {
+  const { data, patchSettings, replace } = useStore();
+  const s = data.settings;
+  const [paste, setPaste] = useState('');
+  const [msg, setMsg] = useState('');
+  const [denied, setDenied] = useState(false);
   const strict = s.bed === 1230 && s.wake === 300 && s.strictFasting;
   return (
     <>
@@ -264,7 +236,7 @@ export function MeScreen() {
             patchSettings({ reminders: on && ok });
           }}
         />
-        {denied && <P style={{ color: C.care }}>Android bloque les notifications. Autorisez-les dans les réglages du téléphone, puis réessayez.</P>}
+        {denied && <P style={{ color: C.move }}>Android bloque les notifications. Autorisez-les dans les réglages du téléphone, puis réessayez.</P>}
       </Section>
       <Section title="Étapes payantes">
         <P>Le protocole de base est gratuit, donc ces étapes restent facultatives.</P>
@@ -276,22 +248,6 @@ export function MeScreen() {
         <Stepper label="Énergie (kcal)" text={`${s.kcalGoal}`} color={C.food} onStep={(d) => patchSettings({ kcalGoal: Math.max(1200, Math.min(5000, s.kcalGoal + d * 50)) })} />
         <Stepper label="Protéines (g)" text={`${s.proteinGoal}`} color={C.food} onStep={(d) => patchSettings({ proteinGoal: Math.max(30, Math.min(300, s.proteinGoal + d * 5)) })} />
         <P>2 250 kcal et 130 g sont les valeurs de le protocole. Adaptez-les à votre corps et à votre activité.</P>
-      </Section>
-      <Section title="Poids">
-        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
-          <Input label="Poids (kg)" value={weight} onChange={setWeight} numeric />
-          <Button
-            label="Enregistrer"
-            disabled={!w}
-            onPress={() => {
-              patchDay(() => ({ weight: w! }));
-              setWeight('');
-            }}
-          />
-        </View>
-        {history.map((h) => (
-          <P key={h.k}>{`${parseKey(h.k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}${h.k === date ? ' (jour affiché)' : ''} : ${String(h.w).replace('.', ',')} kg`}</P>
-        ))}
       </Section>
       <Section title="Sauvegarde">
         <P>Vos données restent sur ce téléphone. Exportez-les avant d’en changer.</P>
@@ -318,9 +274,51 @@ export function MeScreen() {
       <Section title="À savoir">
         <P>Cette application est indépendante de un protocole public et de du protocole. Elle n’est pas un avis médical. Les médicaments sur ordonnance de le protocole en sont exclus volontairement. Consultez un médecin avant un jeûne, un sauna ou un entraînement intense, surtout en cas de grossesse, de diabète, de trouble alimentaire ou de maladie cardiaque.</P>
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL('https://example.com/').catch(() => {})} style={{ minHeight: 48, justifyContent: 'center' }}>
-          <Text style={{ color: C.light, fontSize: 16 }}>Lire le protocole d’origine</Text>
+          <Text style={{ color: C.care, fontFamily: F.m, fontSize: 16 }}>Lire le protocole d’origine</Text>
         </Pressable>
       </Section>
+    </>
+  );
+}
+
+const SECTIONS = {
+  sleep: { label: 'Sommeil', color: C.sleep, Screen: SleepScreen },
+  food: { label: 'Repas', color: C.food, Screen: FoodScreen },
+  move: { label: 'Sport', color: C.move, Screen: MoveScreen },
+  weight: { label: 'Poids', color: C.care, Screen: WeightScreen },
+};
+export type SectionId = keyof typeof SECTIONS;
+
+export function Progress({ section, setSection }: { section: SectionId; setSection: (s: SectionId) => void }) {
+  const { date, today } = useStore();
+  const { Screen } = SECTIONS[section];
+  return (
+    <>
+      <H1>Mes progrès</H1>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <P style={{ flex: 1 }}>{dayLabel(date, today)}</P>
+        <DayNav />
+      </View>
+      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4, marginBottom: 24 }}>
+        {(Object.keys(SECTIONS) as SectionId[]).map((k) => {
+          const on = k === section;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              onPress={() => {
+                tap();
+                setSection(k);
+              }}
+              style={{ flexGrow: 1, minHeight: 48, paddingHorizontal: 10, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? SECTIONS[k].color : C.panel }}
+            >
+              <Text style={{ fontFamily: F.m, fontSize: 15, color: on ? '#fff' : C.text }}>{SECTIONS[k].label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Screen key={section} />
     </>
   );
 }

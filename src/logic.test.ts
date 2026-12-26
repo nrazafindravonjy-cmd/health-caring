@@ -32,12 +32,32 @@ test('bascule du jour', () => {
   assert.equal(L.logicalToday(new Date(2026, 0, 1, 2, 30), { ...S, wake: 180 }), '2026-01-01');
 });
 
-test('travail de nuit et prochaine étape', () => {
+test('travail de nuit', () => {
   const night = { ...S, bed: 8 * 60, wake: 16 * 60 };
   assert.equal(L.logicalToday(new Date(2026, 0, 2, 8, 0), night), '2026-01-01');
-  assert.equal(L.nextStep(4 * 60 + 30, [], S)!.id, 'breathe');
-  assert.equal(L.nextStep(14 * 60, [], S)!.id, 'fluids');
-  assert.equal(L.nextStep(23 * 60, [], S), undefined);
+});
+
+test('étape du moment', () => {
+  const ids = (m: number, day: L.Day = {}, snoozed: string[] = [], s = S) => {
+    const a = L.agenda(m, day, snoozed, s);
+    return [a.focus?.id, a.next?.id, a.missed];
+  };
+  assert.deepEqual(ids(5 * 60), [undefined, 'breathe', 0]);
+  assert.deepEqual(ids(6 * 60 + 15), ['breathe', 'light', 0]);
+  assert.deepEqual(ids(6 * 60 + 15, { done: ['breathe'] }), ['light', 'breakfast', 0]);
+  assert.deepEqual(ids(6 * 60 + 15, { skipped: ['breathe'] }, ['light']), [undefined, 'breakfast', 0]);
+  assert.deepEqual(ids(15 * 60), [undefined, 'fluids', 8]);
+  assert.deepEqual(ids(23 * 60, { done: ['screens', 'walk', 'teeth'] })[0], 'bed');
+  assert.deepEqual(ids(60, { done: ['bed'] })[1], undefined);
+  assert.equal(ids(30, {}, [], { ...S, bed: 30, wake: 480 })[0], 'screens');
+});
+
+test('moments de la journée', () => {
+  const count = (s: L.Settings) => L.MOMENTS.map((m) => L.steps(s).filter((x) => L.momentOf(x.at, s) === m).length);
+  assert.deepEqual(count(S), [5, 3, 6]);
+  assert.equal(L.momentOf(3 * 60, S), 'soir');
+  assert.equal(L.momentOf(S.wake, S), 'matin');
+  assert.equal(L.momentOf(30, { ...S, bed: 30, wake: 480 }), 'soir');
 });
 
 test('semaine du lundi au dimanche', () => {

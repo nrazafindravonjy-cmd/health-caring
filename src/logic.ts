@@ -18,6 +18,7 @@ export type WorkoutKind = 'strength' | 'zone2' | 'vigorous' | 'mobility';
 export type Workout = { id: string; kind: WorkoutKind; min: number };
 export type Day = {
   done?: string[];
+  skipped?: string[];
   sleep?: Sleep;
   meals?: Meal[];
   workouts?: Workout[];
@@ -54,6 +55,7 @@ export type Step = {
   at: number;
   extra?: boolean;
   remind?: boolean;
+  cta?: string;
 };
 
 type Def = Omit<Step, 'at'> & { at: (s: Settings) => number };
@@ -64,7 +66,7 @@ const beforeBed = (d: number) => (s: Settings) => mod(s.bed - d);
 
 export const STEP_DEFS: Def[] = [
   { id: 'breathe', domain: 'care', title: 'Respiration ou méditation', detail: '5 min, avant tout écran.', at: fromWake(5) },
-  { id: 'light', domain: 'light', title: 'Lumière du matin', detail: 'Sortez dans les 15 à 30 min après le réveil. La lampe de 10 000 lux ne sert que s’il fait nuit.', at: fromWake(15), remind: true },
+  { id: 'light', domain: 'light', title: 'Lumière du matin', detail: 'Sortez dans la demi-heure qui suit le réveil. La lumière règle votre horloge interne.', at: fromWake(15), remind: true },
   { id: 'creatine', extra: true, domain: 'food', title: 'Créatine', detail: '5 g dans un verre d’eau. La version générique convient.', at: fromWake(25) },
   { id: 'breakfast', domain: 'food', title: 'Petit-déjeuner', detail: 'Protéines, noix, baies et 1 c. à s. d’huile d’olive.', at: fromWake(35) },
   { id: 'workout', domain: 'move', title: 'Entraînement', detail: '60 à 90 min chez le protocole. 20 min suffisent pour commencer.', at: fromWake(60), remind: true },
@@ -76,7 +78,7 @@ export const STEP_DEFS: Def[] = [
   { id: 'caffeine', domain: 'sleep', title: 'Dernière caféine', detail: 'Plus de café ni d’alcool dans les 8 à 10 h avant le coucher.', at: beforeBed(600), remind: true },
   { id: 'fluids', domain: 'sleep', title: 'Réduire les boissons', detail: 'le protocole arrête de boire 4 h 30 avant le coucher. Buvez si vous avez soif.', at: beforeBed(270) },
   { id: 'lastmeal', domain: 'food', title: 'Dernier repas terminé', detail: 'Au moins 4 h avant le coucher.', at: lastMeal, remind: true },
-  { id: 'screens', domain: 'sleep', title: 'Écrans éteints', detail: 'Lumière rouge ou tamisée, lecture, échanges calmes.', at: beforeBed(60), remind: true },
+  { id: 'screens', domain: 'sleep', title: 'Éteignez les écrans', cta: 'Commencer le retour au calme', detail: 'Lisez, étirez-vous ou parlez avec vos proches, sous une lumière tamisée.', at: beforeBed(60), remind: true },
   { id: 'walk', domain: 'move', title: 'Marche du soir', detail: '10 min dehors, sans téléphone.', at: beforeBed(55) },
   { id: 'teeth', domain: 'care', title: 'Dents et visage', detail: 'Fil dentaire, brosse souple, gratte-langue, nettoyant.', at: beforeBed(30) },
   { id: 'bed', domain: 'sleep', title: 'Au lit', detail: 'Chambre sombre, silencieuse, 18 à 21 °C.', at: beforeBed(0), remind: true },
@@ -112,10 +114,30 @@ export function logicalToday(now: Date, s: Settings): string {
   return now.getHours() * 60 + now.getMinutes() < rollover(s) ? shiftKey(k, -1) : k;
 }
 
-/** Première étape restante. Avant le réveil, la journée entière est à venir. */
-export function nextStep(minute: number, done: string[], s: Settings): Step | undefined {
-  const pos = minute >= rollover(s) && minute < s.wake ? -1 : mod(minute - s.wake);
-  return steps(s).find((x) => mod(x.at - s.wake) >= pos && !done.includes(x.id));
+export type Moment = 'matin' | 'midi' | 'soir';
+export const MOMENTS: Moment[] = ['matin', 'midi', 'soir'];
+
+/** Le soir commence 4 h 30 avant le coucher et dure jusqu’au réveil ; le matin couvre les 6 h après le réveil. */
+export function momentOf(at: number, s: Settings): Moment {
+  if (mod(at - s.bed) < duration(s.bed, s.wake) || mod(s.bed - at) <= 270) return 'soir';
+  return mod(at - s.wake) < 360 ? 'matin' : 'midi';
+}
+
+/** Minutes depuis le réveil. Négatif entre le changement de jour et le réveil : tout reste à venir. */
+const position = (minute: number, s: Settings) =>
+  minute >= rollover(s) && minute < s.wake ? minute - s.wake : mod(minute - s.wake);
+
+/** Étape à faire maintenant (de 15 min avant à 2 h après son heure) et prochaine étape à venir. */
+export function agenda(minute: number, day: Day | undefined, snoozed: string[], s: Settings) {
+  const pos = position(minute, s);
+  const open = steps(s).filter((x) => !day?.done?.includes(x.id) && !day?.skipped?.includes(x.id));
+  const off = (x: Step) => mod(x.at - s.wake);
+  const focus = open.find((x) => off(x) - 15 <= pos && pos <= off(x) + 120 && !snoozed.includes(x.id));
+  return {
+    focus,
+    next: open.find((x) => x !== focus && (off(x) - 15 > pos || (focus && off(x) >= off(focus) && !snoozed.includes(x.id)))),
+    missed: open.filter((x) => off(x) + 120 < pos).length,
+  };
 }
 
 export function score(day: Day | undefined, s: Settings) {
@@ -167,8 +189,8 @@ export function parseData(json: string): Data {
   if (!isTime(s.bed) || !isTime(s.wake) || !num(s.kcalGoal) || !num(s.proteinGoal) || !Array.isArray(s.extras)) throw new Error('settings');
   for (const [k, day] of Object.entries(d.days)) {
     if (!/^\d{4}-\d\d-\d\d$/.test(k) || !isObj(day)) throw new Error('day');
-    for (const f of ['done', 'meals', 'workouts']) if (day[f] !== undefined && !Array.isArray(day[f])) throw new Error(f);
-    if (day.done?.some((x: unknown) => typeof x !== 'string')) throw new Error('done');
+    for (const f of ['done', 'skipped', 'meals', 'workouts']) if (day[f] !== undefined && !Array.isArray(day[f])) throw new Error(f);
+    if ([...(day.done ?? []), ...(day.skipped ?? [])].some((x) => typeof x !== 'string')) throw new Error('done');
     if (day.meals?.some((m: any) => !isObj(m) || typeof m.name !== 'string' || !num(m.kcal) || !num(m.protein))) throw new Error('meals');
     if (day.workouts?.some((w: any) => !isObj(w) || typeof w.kind !== 'string' || !num(w.min))) throw new Error('workouts');
     if (day.sleep !== undefined && (!isObj(day.sleep) || !isTime(day.sleep.bed) || !isTime(day.sleep.wake))) throw new Error('sleep');

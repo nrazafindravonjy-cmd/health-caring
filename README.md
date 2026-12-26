@@ -25,7 +25,7 @@ Ce build local est signé avec la clé de débogage publique du modèle Expo. Il
 - `src/logic.ts` : horaires, scores, statistiques, validation des sauvegardes
 - `src/content.ts` : recettes et séances
 - `src/store.tsx` : état et stockage local ; `src/reminders.ts` : notifications locales
-- `src/Dial.tsx`, `src/ui.tsx`, `src/screens.tsx`, `App.tsx` : interface
+- `src/Today.tsx` et `src/Sky.tsx` : journée guidée ; `src/screens.tsx` : progrès et réglages ; `src/ui.tsx`, `App.tsx` : composants et navigation
 
 ## Sources
 

@@ -2,16 +2,16 @@
   "expo": {
     "name": "Health Caring",
     "slug": "health-caring",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#07060F",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FFFFFF",
     "android": {
       "package": "com.healthcaring.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#07060F",
+        "backgroundColor": "#FFD9B8",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -25,7 +25,13 @@
     "plugins": [
       "expo-status-bar",
       "expo-font",
-      ["expo-notifications", { "icon": "./assets/android-icon-monochrome.png", "color": "#2DE2E6" }]
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#B9502A"
+        }
+      ]
     ]
   }
 }

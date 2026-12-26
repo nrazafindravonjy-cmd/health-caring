@@ -14,6 +14,8 @@ type Store = {
   patchDay: (f: (d: Day) => Partial<Day>) => void;
   patchSettings: (p: Partial<Settings>) => void;
   replace: (d: Data) => void;
+  snoozed: string[];
+  snooze: (id: string) => void; // 30 min
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -23,6 +25,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const [data, setData] = useState<Data | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [picked, setPicked] = useState<string | null>(null);
+  const [naps, setNaps] = useState<Record<string, number>>({});
   const saved = useRef<Data | null>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -78,6 +81,11 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
           }),
         patchSettings: (p) => setData((d) => ({ ...d!, settings: { ...d!.settings, ...p } })),
         replace: setData,
+        snoozed: Object.keys(naps).filter((id) => naps[id] > now.getTime()),
+        snooze: (id) => {
+          setNow(new Date());
+          setNaps((n) => ({ ...n, [id]: Date.now() + 30 * 60_000 }));
+        },
       }}
     >
       {children}

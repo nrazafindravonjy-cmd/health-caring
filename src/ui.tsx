@@ -1,27 +1,28 @@
 import * as Haptics from 'expo-haptics';
 import { useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextProps } from 'react-native';
-import { hhmm, mod, type Domain } from './logic';
+import Svg, { Path } from 'react-native-svg';
+import { hhmm, mod, parseKey, shiftKey, type Domain } from './logic';
+import { useStore } from './store';
 
 export const C = {
-  bg: '#07060F',
-  panel: '#110F1E',
-  line: '#2A2640',
-  text: '#F1EFFF',
-  dim: '#A39EC4',
-  sleep: '#9D7BFF',
-  food: '#B6FF3C',
-  move: '#FF4D8D',
-  light: '#2DE2E6',
-  care: '#FFB13D',
+  bg: '#FFFFFF',
+  panel: '#F3F6F9',
+  line: '#DFE6ED',
+  text: '#23344A',
+  dim: '#4D5E73',
+  sleep: '#4A4692',
+  food: '#2C7449',
+  move: '#B9502A',
+  light: '#8A6200',
+  care: '#1F6E8C',
 } as const;
 export const domainColor = (d: Domain) => C[d];
-export const F = { m: 'ChakraPetch_500Medium', b: 'ChakraPetch_700Bold' };
+export const F = { r: 'Nunito_600SemiBold', m: 'Nunito_700Bold', b: 'Nunito_800ExtraBold' };
 
 export const tap = () => {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
 };
-const glow = (c: string, r = 14) => ({ boxShadow: `0 0 ${r}px ${c}66, inset 0 0 ${r / 2}px ${c}33` });
 
 export const H1 = (p: TextProps) => <Text accessibilityRole="header" {...p} style={[st.h1, p.style]} />;
 export const H2 = (p: TextProps) => <Text accessibilityRole="header" {...p} style={[st.h2, p.style]} />;
@@ -35,7 +36,7 @@ export const Section = ({ title, children }: { title: string; children: ReactNod
   </View>
 );
 
-export function Button({ label, onPress, color = C.light, quiet, disabled }: { label: string; onPress: () => void; color?: string; quiet?: boolean; disabled?: boolean }) {
+export function Button({ label, onPress, color = C.text, quiet, disabled }: { label: string; onPress: () => void; color?: string; quiet?: boolean; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -47,16 +48,15 @@ export function Button({ label, onPress, color = C.light, quiet, disabled }: { l
       }}
       style={({ pressed }) => [
         st.btn,
-        { borderColor: quiet ? C.line : color, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 },
-        !quiet && !disabled && glow(color),
+        { backgroundColor: quiet ? C.panel : color, opacity: disabled ? 0.45 : pressed ? 0.75 : 1 },
       ]}
     >
-      <Text style={[st.btnText, { color: quiet ? C.text : color }]}>{label}</Text>
+      <Text style={[st.btnText, { color: quiet ? C.text : '#fff' }]}>{label}</Text>
     </Pressable>
   );
 }
 
-export function Toggle({ label, detail, value, onChange, color = C.light }: { label: string; detail?: string; value: boolean; onChange: (v: boolean) => void; color?: string }) {
+export function Toggle({ label, detail, value, onChange, color = C.text }: { label: string; detail?: string; value: boolean; onChange: (v: boolean) => void; color?: string }) {
   return (
     <Pressable
       accessibilityRole="switch"
@@ -72,15 +72,15 @@ export function Toggle({ label, detail, value, onChange, color = C.light }: { la
         <Text style={st.label}>{label}</Text>
         {detail ? <P style={{ fontSize: 13, lineHeight: 18 }}>{detail}</P> : null}
       </View>
-      <View style={[st.track, { borderColor: value ? color : C.dim }, value && glow(color, 10)]}>
-        <View style={[st.knob, { backgroundColor: value ? color : C.dim, alignSelf: value ? 'flex-end' : 'flex-start' }]} />
+      <View style={[st.track, { backgroundColor: value ? color : '#8593A5' }]}>
+        <View style={[st.knob, { alignSelf: value ? 'flex-end' : 'flex-start' }]} />
       </View>
     </Pressable>
   );
 }
 
 /** Boutons − / + avec répétition lors d’un appui long. */
-export function Stepper({ label, text, onStep, color = C.light }: { label: string; text: string; onStep: (dir: 1 | -1) => void; color?: string }) {
+export function Stepper({ label, text, onStep, color = C.text }: { label: string; text: string; onStep: (dir: 1 | -1) => void; color?: string }) {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const latest = useRef(onStep);
   latest.current = onStep;
@@ -101,7 +101,7 @@ export function Stepper({ label, text, onStep, color = C.light }: { label: strin
         timer.current = setInterval(() => latest.current(dir), 90);
       }}
       onPressOut={stop}
-      style={({ pressed }) => [st.step, { borderColor: color, opacity: pressed ? 0.5 : 1 }]}
+      style={({ pressed }) => [st.step, { opacity: pressed ? 0.5 : 1 }]}
     >
       <Text style={{ color, fontSize: 24, lineHeight: 28 }}>{dir > 0 ? '+' : '−'}</Text>
     </Pressable>
@@ -130,7 +130,7 @@ export function Bar({ label, value, goal, unit, color }: { label: string; value:
         <P style={{ fontSize: 14 }}>{` / ${goal} ${unit}`}</P>
       </View>
       <View style={st.bar}>
-        {pct > 0 && <View style={[{ width: `${pct * 100}%`, height: 6, borderRadius: 3, backgroundColor: color }, glow(color, 12)]} />}
+        {pct > 0 && <View style={{ width: `${pct * 100}%`, height: 10, borderRadius: 5, backgroundColor: color }} />}
       </View>
     </View>
   );
@@ -149,7 +149,7 @@ export function Input({ label, value, onChange, numeric, flex = 1 }: { label: st
         onBlur={() => setFocus(false)}
         keyboardType={numeric ? 'decimal-pad' : 'default'}
         maxLength={numeric ? 6 : undefined}
-        style={[st.input, { borderColor: focus ? C.light : C.line }]}
+        style={[st.input, { borderColor: focus ? C.text : '#8593A5' }]}
       />
     </View>
   );
@@ -170,18 +170,64 @@ export const Entry = ({ title, value, onRemove }: { title: string; value: string
   </View>
 );
 
+export const Tick = ({ on, color }: { on: boolean; color: string }) => (
+  <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: on ? color : '#8593A5', backgroundColor: on ? color : '#fff', alignItems: 'center', justifyContent: 'center' }}>
+    {on && (
+      <Svg width={18} height={18} viewBox="0 0 24 24">
+        <Path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" strokeWidth={3.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
+    )}
+  </View>
+);
+
+export const dayLabel = (date: string, today: string) => {
+  if (date === today) return 'Aujourd’hui';
+  if (date === shiftKey(today, -1)) return 'Hier';
+  const l = parseKey(date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return l[0].toUpperCase() + l.slice(1);
+};
+
+export function DayNav({ color = C.text }: { color?: string }) {
+  const { date, today, setDate } = useStore();
+  return (
+    <View style={{ flexDirection: 'row', marginRight: -12 }}>
+      {([-1, 1] as const).map((dir) => {
+        const off = dir > 0 && date === today;
+        return (
+          <Pressable
+            key={dir}
+            accessibilityRole="button"
+            accessibilityLabel={dir < 0 ? 'Jour précédent' : 'Jour suivant'}
+            accessibilityState={{ disabled: off }}
+            disabled={off}
+            onPress={() => {
+              tap();
+              setDate(shiftKey(date, dir));
+            }}
+            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.3 : 1 }}
+          >
+            <Svg width={22} height={22} viewBox="0 0 24 24">
+              <Path d={dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} stroke={color} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export const st = StyleSheet.create({
-  h1: { fontFamily: F.b, fontSize: 30, color: C.text },
-  h2: { fontFamily: F.b, fontSize: 20, color: C.text },
-  p: { fontSize: 15, lineHeight: 22, color: C.dim },
+  h1: { fontFamily: F.b, fontSize: 30, lineHeight: 37, color: C.text },
+  h2: { fontFamily: F.b, fontSize: 20, lineHeight: 26, color: C.text },
+  p: { fontFamily: F.r, fontSize: 16, lineHeight: 23, color: C.dim },
   num: { fontFamily: F.b, color: C.text, fontVariant: ['tabular-nums'] },
-  label: { fontSize: 16, lineHeight: 22, color: C.text },
-  btn: { minHeight: 48, borderWidth: 1.5, borderRadius: 24, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontFamily: F.b, fontSize: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52 },
-  track: { width: 52, height: 30, borderRadius: 15, borderWidth: 1.5, padding: 4, justifyContent: 'center' },
-  knob: { width: 19, height: 19, borderRadius: 10 },
-  step: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: C.line },
-  input: { minHeight: 48, borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 14, color: C.text, fontSize: 16, backgroundColor: C.panel },
+  label: { fontFamily: F.m, fontSize: 17, lineHeight: 23, color: C.text },
+  btn: { minHeight: 54, borderRadius: 27, paddingHorizontal: 22, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontFamily: F.b, fontSize: 17, textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56 },
+  track: { width: 54, height: 32, borderRadius: 16, padding: 4, justifyContent: 'center' },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff' },
+  step: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.panel, alignItems: 'center', justifyContent: 'center' },
+  bar: { height: 10, borderRadius: 5, backgroundColor: C.line },
+  input: { minHeight: 52, borderWidth: 1.5, borderRadius: 16, paddingHorizontal: 16, color: C.text, fontFamily: F.r, fontSize: 17, backgroundColor: '#fff' },
 });
